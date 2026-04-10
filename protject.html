@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EduTrack Pro | Completion Tracking</title>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --teacher: #ec4899;
+            --student: #10b981;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+        }
+
+        body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text-main); display: flex; justify-content: center; padding: 20px; }
+        .container { width: 100%; max-width: 850px; background: var(--card); padding: 30px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
+        
+        /* Header & Login */
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #f1f5f9; padding-bottom: 20px; margin-bottom: 20px; }
+        .hidden { display: none !important; }
+        
+        /* Form Styling */
+        input, select, button { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #e2e8f0; border-radius: 8px; }
+        button { background: var(--primary); color: white; font-weight: bold; cursor: pointer; border: none; }
+        button:hover { opacity: 0.9; }
+
+        /* Task Cards */
+        .task-card { border: 1px solid #f1f5f9; padding: 20px; border-radius: 12px; margin-bottom: 15px; position: relative; }
+        .priority-tag { font-size: 0.7rem; padding: 2px 8px; border-radius: 10px; color: white; margin-bottom: 5px; display: inline-block; }
+        .High { background: #ef4444; } .Medium { background: #f59e0b; } .Low { background: #10b981; }
+
+        .status-btn { width: auto; padding: 6px 15px; font-size: 0.85rem; }
+        .Completed { background: #dcfce7; color: #15803d; }
+        
+        /* Teacher View: Completion List */
+        .completion-list { margin-top: 15px; padding-top: 15px; border-top: 1px dashed #e2e8f0; }
+        .student-badge { display: inline-block; background: #f1f5f9; padding: 4px 10px; border-radius: 15px; font-size: 0.75rem; margin-right: 5px; color: #475569; border: 1px solid #e2e8f0; }
+        .no-completions { font-size: 0.8rem; color: var(--text-muted); font-style: italic; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="auth-section">
+        <h2 style="text-align: center; color: var(--primary);">EduTrack Login</h2>
+        <input type="text" id="username" placeholder="Your Name">
+        <select id="userRole">
+            <option value="Student">I am a Student</option>
+            <option value="Teacher">I am a Teacher (Admin)</option>
+        </select>
+        <button onclick="login()">Enter Portal</button>
+    </div>
+
+    <div id="dashboard" class="hidden">
+        <div class="header">
+            <div>
+                <h2 id="welcomeMsg">Welcome</h2>
+                <small id="roleDisplay" style="color: var(--text-muted); font-weight: bold;"></small>
+            </div>
+            <button onclick="logout()" style="width: auto; background: #f1f5f9; color: #64748b;">Logout</button>
+        </div>
+
+        <div id="teacher-ui" class="hidden">
+            <div style="background: #f8fafc; padding: 15px; border-radius: 10px; margin-bottom: 25px;">
+                <h4 style="margin-bottom: 10px;">Create New Assignment</h4>
+                <input type="text" id="taskTitle" placeholder="Assignment Title">
+                <div style="display: flex; gap: 10px;">
+                    <input type="date" id="taskDate">
+                    <select id="taskPriority">
+                        <option value="Low">Low</option>
+                        <option value="Medium">Medium</option>
+                        <option value="High">High</option>
+                    </select>
+                </div>
+                <button onclick="createTask()">Send to Students</button>
+            </div>
+        </div>
+
+        <h3>Active Assignments</h3>
+        <div id="taskDisplay"></div>
+    </div>
+</div>
+
+<script>
+    let tasks = JSON.parse(localStorage.getItem('shared_tasks')) || [];
+    let currentUser = null;
+
+    function login() {
+        const name = document.getElementById('username').value;
+        const role = document.getElementById('userRole').value;
+        if(!name) return alert("Enter name");
+
+        currentUser = { name, role };
+        document.getElementById('auth-section').classList.add('hidden');
+        document.getElementById('dashboard').classList.remove('hidden');
+        document.getElementById('welcomeMsg').innerText = `Hello, ${name}`;
+        document.getElementById('roleDisplay').innerText = role.toUpperCase();
+
+        if(role === 'Teacher') document.getElementById('teacher-ui').classList.remove('hidden');
+        render();
+    }
+
+    function logout() { location.reload(); }
+
+    function createTask() {
+        const title = document.getElementById('taskTitle').value;
+        const date = document.getElementById('taskDate').value;
+        const priority = document.getElementById('taskPriority').value;
+
+        const newTask = {
+            id: Date.now(),
+            title,
+            date,
+            priority,
+            completedBy: [] // Array to store student names who finished
+        };
+
+        tasks.push(newTask);
+        updateStorage();
+    }
+
+    function toggleStudentCompletion(taskId) {
+        tasks = tasks.map(task => {
+            if(task.id === taskId) {
+                const index = task.completedBy.indexOf(currentUser.name);
+                if(index === -1) {
+                    task.completedBy.push(currentUser.name); // Mark as done
+                } else {
+                    task.completedBy.splice(index, 1); // Unmark
+                }
+            }
+            return task;
+        });
+        updateStorage();
+    }
+
+    function updateStorage() {
+        localStorage.setItem('shared_tasks', JSON.stringify(tasks));
+        render();
+    }
+
+    function render() {
+        const display = document.getElementById('taskDisplay');
+        display.innerHTML = '';
+
+        tasks.forEach(task => {
+            const isDone = task.completedBy.includes(currentUser.name);
+            const card = document.createElement('div');
+            card.className = 'task-card';
+            
+            // Generate Student List for Teachers
+            let studentListHTML = '';
+            if(currentUser.role === 'Teacher') {
+                const names = task.completedBy.length > 0 
+                    ? task.completedBy.map(name => `<span class="student-badge">✔️ ${name}</span>`).join('')
+                    : '<span class="no-completions">No students have finished yet.</span>';
+                
+                studentListHTML = `
+                    <div class="completion-list">
+                        <strong>Completed By (${task.completedBy.length}):</strong><br>
+                        ${names}
+                    </div>
+                `;
+            }
+
+            card.innerHTML = `
+                <span class="priority-tag ${task.priority}">${task.priority}</span>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <h4 style="margin: 0;">${task.title}</h4>
+                        <small>📅 Due: ${task.date}</small>
+                    </div>
+                    ${currentUser.role === 'Student' ? 
+                        `<button class="status-btn ${isDone ? 'Completed' : ''}" onclick="toggleStudentCompletion(${task.id})">
+                            ${isDone ? '✓ Finished' : 'Mark as Done'}
+                        </button>` : ''
+                    }
+                </div>
+                ${studentListHTML}
+            `;
+            display.appendChild(card);
+        });
+    }
+</script>
+</body>
+</html>
